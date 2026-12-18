@@ -4,12 +4,13 @@
 
 .DESCRIPTION
   流程：查本地缓存 → 命中且 SHA256 一致则直接用；否则从
-  https://github.com/<Repo>/releases/download/<Tag>/<name> 下载 → 校验 SHA256 → 解压。
+  https://github.com/<Repo>/releases/download/<tag>/<name> 下载 → 校验 SHA256 → 解压。
   校验失败会删除坏文件并终止（绝不把半个包解进输出目录）。
+  每条资产自带 `tag`（如运行时 zip 在 vm-assets-v2，构建输入仍在 vm-assets-v1）；缺省用顶层 `tag`。
 
 .EXAMPLE
-  # 主程序构建前补齐 QEMU guest 运行时（解到 <Dest>\QemuGuest）
-  pwsh tools/fetch-assets.ps1 -Dest ..\CatClawVideo\CatClawVideo.Maui
+  # 主程序构建前补齐 QEMU guest 运行时（解到 <Dest>\QemuGuest；当前主仓库就是 <主仓库>\QemuGuest）
+  pwsh tools/fetch-assets.ps1 -Dest ..\CatClawVideo
 
 .EXAMPLE
   # guest 重建时取构建输入（解到指定目录）
@@ -18,7 +19,7 @@
 [CmdletBinding()]
 param(
     [string]$Repo = "kankejiang/CatClaw.Qemu",
-    [string]$Tag = "vm-assets-v1",
+    [string]$Tag = "vm-assets-v2",
     [Parameter(Mandatory = $true)][string]$Dest,
     [string]$Cache = (Join-Path $env:LOCALAPPDATA "CatClawQemuAssets"),
     [string]$BuildInputsDest = "",
@@ -32,7 +33,7 @@ if (-not (Test-Path $manifestPath)) { throw "缺少清单：$manifestPath" }
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
 Write-Host "附件清单：$manifestPath（tag=$($manifest.tag)）"
 
-function Get-AssetFile([string]$name, [int64]$size, [string]$sha256) {
+function Get-AssetFile([string]$name, [int64]$size, [string]$sha256, [string]$tag = $Tag) {
     New-Item -ItemType Directory -Force -Path $Cache | Out-Null
     $cached = Join-Path $Cache $name
     if ((-not $Force) -and (Test-Path $cached)) {
@@ -41,7 +42,7 @@ function Get-AssetFile([string]$name, [int64]$size, [string]$sha256) {
         Write-Host "缓存校验不符，重新下载：$name"
         Remove-Item -LiteralPath $cached -Force
     }
-    $url = "https://github.com/$Repo/releases/download/$Tag/$name"
+    $url = "https://github.com/$Repo/releases/download/$tag/$name"
     Write-Host ("下载 {0}（{1:N1} MB）← {2}" -f $name, ($size / 1MB), $url)
     $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
     if ($curl) {
@@ -61,7 +62,7 @@ function Get-AssetFile([string]$name, [int64]$size, [string]$sha256) {
 
 foreach ($a in $manifest.assets) {
     if ($a.name -eq "qemu-guest-win64.zip") {
-        $file = Get-AssetFile $a.name $a.size $a.sha256
+        $file = Get-AssetFile $a.name $a.size $a.sha256 $a.tag
         $target = Join-Path $Dest "QemuGuest"
         New-Item -ItemType Directory -Force -Path $target | Out-Null
         Write-Host "解压 → $target"
@@ -69,7 +70,7 @@ foreach ($a in $manifest.assets) {
     }
     elseif ($a.name -eq "guest-build-inputs.tar.gz") {
         if ([string]::IsNullOrWhiteSpace($BuildInputsDest)) { continue }
-        $file = Get-AssetFile $a.name $a.size $a.sha256
+        $file = Get-AssetFile $a.name $a.size $a.sha256 $a.tag
         New-Item -ItemType Directory -Force -Path $BuildInputsDest | Out-Null
         Write-Host "解压 → $BuildInputsDest"
         tar -xzf $file -C $BuildInputsDest

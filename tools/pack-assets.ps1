@@ -8,20 +8,20 @@
     guest-build-inputs.tar.gz guest 重建用的构建输入（android-stack.tar.gz 等）
     assets.json               名称/大小/SHA256 —— 入库，供 fetch-assets.ps1 校验下载物
 
-  排除清单必须与主仓库 CatClawVideo.Maui.csproj 的 <Content Remove> 保持一致：
+  排除清单（与主仓库 build-win-release.ps1 / .gitignore 的排除约定一致）：
     aarch64 线退役件（qemu-system-aarch64.exe / art_initrd*.gz / pkg_*）、
-    x86guest 出包实验件（bootimg 系列），以及本机的镜像分片与备份（*.gz.a1|a2 / *.bak_cpu）——
-    后者是当初为绕开 GitHub 单文件限制切出来的分片，纯垃圾，绝不能随包（曾白拷 1.2GB 进输出目录）。
+    x86guest 出包实验件（bootimg 系列），以及本机的镜像分片与备份（*.gz.a1|a2 / *.bak_cpu / *.bak / *.pre-*）——
+    备份/分片纯垃圾，绝不能随包（曾白拷 1.2GB 进输出目录，也曾把 211 MB 的 .bak 带进 zip）。
 
 .EXAMPLE
-  pwsh tools/pack-assets.ps1 -QemuGuestDir <主仓库 QemuGuest 目录> -OutDir .\_assets
+  pwsh tools/pack-assets.ps1 -QemuGuestDir ..\CatClawVideo\QemuGuest -OutDir .\_assets -Tag vm-assets-v2
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$QemuGuestDir,
     [string[]]$BuildInputs = @(),
     [string]$OutDir = ".\_assets",
-    [string]$Tag = "vm-assets-v1"
+    [string]$Tag = "vm-assets-v2"
 )
 
 $ErrorActionPreference = "Stop"
@@ -43,6 +43,7 @@ $copied = 0; $bytes = 0
 $rootLen = (Resolve-Path $QemuGuestDir).Path.Length
 Get-ChildItem -LiteralPath $QemuGuestDir -Recurse -File | ForEach-Object {
     if ($excludeNames -contains $_.Name) { return }
+    if ($_.Name -like "*.bak" -or $_.Name -like "*.pre-*") { return }
     $rel = $_.FullName.Substring($rootLen).TrimStart("\")
     $dst = Join-Path $stage $rel
     New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null

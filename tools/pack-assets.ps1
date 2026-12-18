@@ -35,8 +35,9 @@ $excludeNames = @(
 )
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-$stage = Join-Path $OutDir "_stage\QemuGuest"
-if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+$stageRoot = Join-Path $OutDir "_stage"
+$stage = Join-Path $stageRoot "QemuGuest"
+if (Test-Path $stageRoot) { Remove-Item -Recurse -Force $stageRoot }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
 $copied = 0; $bytes = 0
@@ -77,6 +78,9 @@ foreach ($f in @($zip, $tarPath)) {
 }
 $json = [ordered]@{ generated = (Get-Date -Format s); tag = $Tag; assets = $list } | ConvertTo-Json -Depth 5
 Set-Content -LiteralPath (Join-Path $OutDir "assets.json") -Value $json -Encoding utf8
+
+# 打包完成即删暂存副本（_assets\_stage，几百 MB），保持工作区干净
+if (Test-Path $stageRoot) { Remove-Item -Recurse -Force $stageRoot }
 
 Write-Host ""
 Write-Host "附件清单："
